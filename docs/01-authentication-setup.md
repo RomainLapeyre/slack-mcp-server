@@ -47,14 +47,13 @@ Instead of using browser-based tokens (`xoxc`/`xoxd`), you can use a User OAuth 
     - `users:read` - View people in a workspace.
     - `chat:write` - Send messages on a user's behalf. (new since `v1.1.18`)
     - `search:read` - Search a workspace's content. (new since `v1.1.18`)
+    - `canvases:read` - Look up canvas sections (`canvases_read` with `contains_text`, `canvases_sections_lookup`).
+    - `canvases:write` - Edit canvases (`canvases_edit`, opt-in).
     - `usergroups:read` - View user groups in a workspace.
     - `usergroups:write` - Create and manage user groups.
     - `channels:write` - Join and leave public channels.
-<<<<<<< HEAD
     - `files:write` - Upload and share files in conversations.
-=======
     - `files:read` - View files and canvases shared in channels.
->>>>>>> feature/canvases-list-by-channel
 
 3. Install the app to your workspace
 4. Copy the "User OAuth Token" (starts with `xoxp-`)
@@ -86,11 +85,8 @@ To create the app from a manifest with permissions preconfigured, use the follow
                 "usergroups:read",
                 "usergroups:write",
                 "channels:write",
-<<<<<<< HEAD
                 "files:write"
-=======
                 "files:read"
->>>>>>> feature/canvases-list-by-channel
             ]
         }
     },
