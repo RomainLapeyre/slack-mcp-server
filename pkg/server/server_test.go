@@ -104,6 +104,7 @@ func TestValidToolNames(t *testing.T) {
 			ToolConversationsHistory:        true,
 			ToolConversationsReplies:        true,
 			ToolConversationsAddMessage:     true,
+			ToolConversationsEditMessage:    true,
 			ToolConversationsDeleteMessage:  true,
 			ToolConversationsOpen:           true,
 			ToolFilesUpload:                 true,
@@ -145,6 +146,7 @@ func TestValidToolNames(t *testing.T) {
 		assert.Equal(t, "conversations_history", ToolConversationsHistory)
 		assert.Equal(t, "conversations_replies", ToolConversationsReplies)
 		assert.Equal(t, "conversations_add_message", ToolConversationsAddMessage)
+		assert.Equal(t, "conversations_edit_message", ToolConversationsEditMessage)
 		assert.Equal(t, "files_upload", ToolFilesUpload)
 		assert.Equal(t, "reactions_add", ToolReactionsAdd)
 		assert.Equal(t, "reactions_remove", ToolReactionsRemove)
