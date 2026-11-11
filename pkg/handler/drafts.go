@@ -20,6 +20,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/mark3labs/mcp-go/mcp"
+	"github.com/slack-go/slack"
 	"go.uber.org/zap"
 )
 
@@ -160,7 +161,14 @@ func uploadFilePrivately(ctx context.Context, name string, content []byte) (stri
 
 // ---------- markdown to Slack rich_text ----------
 
-var inlinePattern = regexp.MustCompile(`\*\*(.+?)\*\*|` + "`([^`]+)`" + `|\[([^\]]+)\]\((https?://[^)\s]+)\)`)
+// Slack mention tokens: <@U123> or <@U123|name>, <#C123> or <#C123|name>,
+// <!subteam^S123> or <!subteam^S123|@team>, and <!here>, <!channel>, <!everyone>.
+const mentionTokens = `<@([UW][A-Z0-9]+)(?:\|[^>]*)?>|<#([CG][A-Z0-9]+)(?:\|[^>]*)?>|<!subteam\^(S[A-Z0-9]+)(?:\|[^>]*)?>|<!(here|channel|everyone)>`
+
+var inlinePattern = regexp.MustCompile(`\*\*(.+?)\*\*|` + "`([^`]+)`" + `|\[([^\]]+)\]\((https?://[^)\s]+)\)|` + mentionTokens)
+
+// mentionPattern reports whether text carries a Slack mention token.
+var mentionPattern = regexp.MustCompile(mentionTokens)
 
 func inlineElements(line string) []map[string]any {
 	var elements []map[string]any
@@ -174,8 +182,16 @@ func inlineElements(line string) []map[string]any {
 			elements = append(elements, map[string]any{"type": "text", "text": line[m[2]:m[3]], "style": map[string]any{"bold": true}})
 		case m[4] >= 0:
 			elements = append(elements, map[string]any{"type": "text", "text": line[m[4]:m[5]], "style": map[string]any{"code": true}})
-		default:
+		case m[6] >= 0:
 			elements = append(elements, map[string]any{"type": "link", "text": line[m[6]:m[7]], "url": line[m[8]:m[9]]})
+		case m[10] >= 0:
+			elements = append(elements, map[string]any{"type": "user", "user_id": line[m[10]:m[11]]})
+		case m[12] >= 0:
+			elements = append(elements, map[string]any{"type": "channel", "channel_id": line[m[12]:m[13]]})
+		case m[14] >= 0:
+			elements = append(elements, map[string]any{"type": "usergroup", "usergroup_id": line[m[14]:m[15]]})
+		default:
+			elements = append(elements, map[string]any{"type": "broadcast", "range": line[m[16]:m[17]]})
 		}
 		last = m[1]
 	}
@@ -268,6 +284,24 @@ func markdownToRichText(markdown string) []map[string]any {
 	return []map[string]any{{"type": "rich_text", "elements": blocks}}
 }
 
+// richTextBlocksWithMentions converts markdown that tags someone (<@U…>,
+// <#C…>, <!subteam^S…>, <!here>) into Block Kit blocks with real mention
+// elements. It returns false when the text has no mention token.
+func richTextBlocksWithMentions(text string) ([]slack.Block, bool) {
+	if !mentionPattern.MatchString(text) {
+		return nil, false
+	}
+	raw, err := json.Marshal(markdownToRichText(text))
+	if err != nil {
+		return nil, false
+	}
+	var blocks slack.Blocks
+	if err := json.Unmarshal(raw, &blocks); err != nil || len(blocks.BlockSet) == 0 {
+		return nil, false
+	}
+	return blocks.BlockSet, true
+}
+
 func richTextPreview(blocks any, limit int) string {
 	var b strings.Builder
 	var walk func(any)
@@ -280,6 +314,16 @@ func richTextPreview(blocks any, limit int) string {
 		case map[string]any:
 			if text, ok := v["text"].(string); ok && (v["type"] == "text" || v["type"] == "link") {
 				b.WriteString(text)
+			}
+			switch v["type"] {
+			case "user":
+				b.WriteString(fmt.Sprintf("<@%v>", v["user_id"]))
+			case "channel":
+				b.WriteString(fmt.Sprintf("<#%v>", v["channel_id"]))
+			case "usergroup":
+				b.WriteString(fmt.Sprintf("<!subteam^%v>", v["usergroup_id"]))
+			case "broadcast":
+				b.WriteString(fmt.Sprintf("<!%v>", v["range"]))
 			}
 			if elements, ok := v["elements"]; ok {
 				walk(elements)

@@ -34,6 +34,45 @@ func TestMarkdownToRichText(t *testing.T) {
 	assert.Contains(t, string(raw), `"style":{"code":true}`)
 }
 
+func TestMarkdownToRichTextMentions(t *testing.T) {
+	blocks := markdownToRichText("Hey, ok if I ask <@U08GG676TFA> to loop me in? cc <@U03CMT97W|romain>\n- ping <!subteam^S0C0CDDS9TL> in <#C09PLRLSPJ8>\n- and <!here>")
+	raw, err := json.Marshal(blocks)
+	require.NoError(t, err)
+	s := string(raw)
+	assert.Contains(t, s, `{"type":"user","user_id":"U08GG676TFA"}`)
+	assert.Contains(t, s, `{"type":"user","user_id":"U03CMT97W"}`)
+	assert.Contains(t, s, `{"type":"usergroup","usergroup_id":"S0C0CDDS9TL"}`)
+	assert.Contains(t, s, `{"channel_id":"C09PLRLSPJ8","type":"channel"}`)
+	assert.Contains(t, s, `{"range":"here","type":"broadcast"}`)
+	assert.NotContains(t, s, "<@")
+	assert.Equal(t, "Hey, ok if I ask <@U08GG676TFA> to loop me in? cc <@U03CMT97W> ping <!subteam^S0C0CDDS9TL> in <#C09PLRLSPJ8> and <!here>", richTextPreview(jsonRoundTrip(t, blocks), 500))
+}
+
+func TestRichTextBlocksWithMentions(t *testing.T) {
+	_, ok := richTextBlocksWithMentions("no tags here, just **bold**")
+	assert.False(t, ok)
+
+	blocks, ok := richTextBlocksWithMentions("Thanks <@U08GG676TFA>!\n- first\n- second with [link](https://example.com)")
+	require.True(t, ok)
+	require.Len(t, blocks, 1)
+	raw, err := json.Marshal(blocks)
+	require.NoError(t, err)
+	s := string(raw)
+	assert.Contains(t, s, `"type":"rich_text"`)
+	assert.Contains(t, s, `"user_id":"U08GG676TFA"`)
+	assert.Contains(t, s, `"type":"rich_text_list"`)
+	assert.Contains(t, s, `"url":"https://example.com"`)
+	assert.NotContains(t, s, "&lt;@")
+}
+
+func jsonRoundTrip(t *testing.T, v any) any {
+	raw, err := json.Marshal(v)
+	require.NoError(t, err)
+	var out any
+	require.NoError(t, json.Unmarshal(raw, &out))
+	return out
+}
+
 func TestRichTextPreview(t *testing.T) {
 	raw := `[{"type":"rich_text","elements":[{"type":"rich_text_section","elements":[{"type":"text","text":"Hello"},{"type":"link","text":"there","url":"https://x"}]},{"type":"rich_text_list","elements":[{"type":"rich_text_section","elements":[{"type":"text","text":"item"}]}]}]}]`
 	var blocks any

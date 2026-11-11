@@ -288,6 +288,14 @@ func (ch *ConversationsHandler) ConversationsAddMessageHandler(ctx context.Conte
 			options = append(options, slack.MsgOptionDisableMarkdown())
 			options = append(options, slack.MsgOptionText(params.text, false))
 		case "text/markdown":
+			// The upstream converter escapes <@USERID> and other mention tokens,
+			// so they post as literal text. When the text tags someone, build a
+			// rich_text block with real mention elements instead.
+			if mentionBlocks, ok := richTextBlocksWithMentions(params.text); ok {
+				options = append(options, slack.MsgOptionBlocks(mentionBlocks...))
+				options = append(options, slack.MsgOptionText(params.text, false))
+				break
+			}
 			blocks, err := slackGoUtil.ConvertMarkdownTextToBlocks(params.text)
 			if err != nil {
 				ch.logger.Warn("Markdown parsing error", zap.Error(err))
