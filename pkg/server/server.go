@@ -459,7 +459,7 @@ func NewMCPServer(provider *provider.ApiProvider, logger *zap.Logger, enabledToo
 
 	if shouldAddTool(ToolUsersSearch, enabledTools, "") {
 		s.AddTool(mcp.NewTool(ToolUsersSearch,
-			mcp.WithDescription("Search for users by name, email, display name, or Slack user ID. A user ID is looked up live and reports Deleted=true for deactivated profiles; name/email searches return active users. Returns user details, deactivation status, and DM channel ID if available. Verify the current person's identity and company before messaging; historical DMs are not identity verification."),
+			mcp.WithDescription("Search for users by name, email, display name, or Slack user ID. A user ID is looked up live and reports Deleted=true for deactivated profiles; name/email searches return active users. Returns user details, deactivation status, a profile photo URL (512px when available), and DM channel ID if available. Verify the current person's identity and company before messaging; historical DMs are not identity verification."),
 			mcp.WithTitleAnnotation("Search Users"),
 			mcp.WithReadOnlyHintAnnotation(true),
 			mcp.WithString("query",
