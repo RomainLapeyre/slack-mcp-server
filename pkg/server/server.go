@@ -247,7 +247,7 @@ func NewMCPServer(provider *provider.ApiProvider, logger *zap.Logger, enabledToo
 
 	if shouldAddTool(ToolConversationsAddMessage, enabledTools, "SLACK_MCP_ADD_MESSAGE_TOOL") {
 		s.AddTool(mcp.NewTool(ToolConversationsAddMessage,
-			mcp.WithDescription("Add a message to a public channel, private channel, or direct message (DM, or IM) conversation by channel_id and thread_ts."),
+			mcp.WithDescription("Add a message to a public channel, private channel, or direct message (DM, or IM) conversation by channel_id and thread_ts. Before sending a DM, checks the recipient's live profile and refuses deactivated users or unverifiable recipients, including existing DM IDs."),
 			mcp.WithTitleAnnotation("Send Message"),
 			mcp.WithDestructiveHintAnnotation(true),
 			mcp.WithString("channel_id",
@@ -314,7 +314,7 @@ func NewMCPServer(provider *provider.ApiProvider, logger *zap.Logger, enabledToo
 
 	if shouldAddTool(ToolConversationsOpen, enabledTools, "SLACK_MCP_OPEN_CONVERSATION_TOOL") {
 		s.AddTool(mcp.NewTool(ToolConversationsOpen,
-			mcp.WithDescription("Open or resume a direct message (1 user) or multi-person direct message / group DM (2+ users). Returns the resulting channel_id, which can then be used with conversations_add_message."),
+			mcp.WithDescription("Open or resume a direct message (1 user) or multi-person direct message / group DM (2+ users). Checks every recipient's live profile and refuses deactivated or unverifiable users, including raw user IDs. Returns the resulting channel_id, which can then be used with conversations_add_message."),
 			mcp.WithTitleAnnotation("Open Conversation"),
 			mcp.WithIdempotentHintAnnotation(true),
 			mcp.WithString("users",
@@ -459,7 +459,7 @@ func NewMCPServer(provider *provider.ApiProvider, logger *zap.Logger, enabledToo
 
 	if shouldAddTool(ToolUsersSearch, enabledTools, "") {
 		s.AddTool(mcp.NewTool(ToolUsersSearch,
-			mcp.WithDescription("Search for users by name, email, display name, or Slack user ID. If a Slack user ID is provided (e.g. U07VCEPP4N5), the user is looked up directly. Returns user details and DM channel ID if available."),
+			mcp.WithDescription("Search for users by name, email, display name, or Slack user ID. A user ID is looked up live and reports Deleted=true for deactivated profiles; name/email searches return active users. Returns user details, deactivation status, and DM channel ID if available. Verify the current person's identity and company before messaging; historical DMs are not identity verification."),
 			mcp.WithTitleAnnotation("Search Users"),
 			mcp.WithReadOnlyHintAnnotation(true),
 			mcp.WithString("query",

@@ -114,6 +114,13 @@ Remove an emoji reaction from a message in a public channel, private channel, or
 ### 8. users_search:
 Search for users by name, email, or display name. Returns user details and DM channel ID if available.
 
+Exact Slack user IDs are looked up live and include deactivated profiles with
+`Deleted=true`. Name/email searches exclude deactivated profiles. DM opening,
+message sending, and file sharing verify live recipient status and stop if the
+recipient is deactivated or cannot be verified. Reusing an old DM ID does not
+bypass this check. Confirm the person's current company/email before sending;
+historical conversations can belong to an old employer's profile.
+
 > **Note:** For OAuth tokens (`xoxp`/`xoxb`), this tool searches the local users cache using pattern matching. For browser session tokens (`xoxc`/`xoxd`), it uses the Slack edge API for real-time search.
 
 - **Parameters:**
@@ -127,6 +134,7 @@ Search for users by name, email, or display name. Returns user details and DM ch
   - `DisplayName`: User's display name
   - `Email`: User's email address
   - `Title`: User's job title
+  - `Deleted`: Whether Slack marks the profile as deactivated
   - `DMChannelID`: DM channel ID if available in cache (for quick messaging)
 
 ### 9. usergroups_list:

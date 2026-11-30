@@ -214,6 +214,7 @@ type SlackAPI interface {
 	AuthTest() (*slack.AuthTestResponse, error)
 	AuthTestContext(ctx context.Context) (*slack.AuthTestResponse, error)
 	GetUsersContext(ctx context.Context, options ...slack.GetUsersOption) ([]slack.User, error)
+	GetUserInfoContext(ctx context.Context, user string) (*slack.User, error)
 	GetUsersInfo(users ...string) (*[]slack.User, error)
 	PostMessageContext(ctx context.Context, channel string, options ...slack.MsgOption) (string, string, error)
 	UpdateMessageContext(ctx context.Context, channel, timestamp string, options ...slack.MsgOption) (string, string, string, error)
@@ -406,6 +407,10 @@ func (c *MCPSlackClient) GetUsersInfo(users ...string) (*[]slack.User, error) {
 	return c.slackClient.GetUsersInfo(users...)
 }
 
+func (c *MCPSlackClient) GetUserInfoContext(ctx context.Context, user string) (*slack.User, error) {
+	return c.slackClient.GetUserInfoContext(ctx, user)
+}
+
 func (c *MCPSlackClient) MarkConversationContext(ctx context.Context, channel, ts string) error {
 	return c.slackClient.MarkConversationContext(ctx, channel, ts)
 }
@@ -569,6 +574,9 @@ func (c *MCPSlackClient) SearchContext(ctx context.Context, query string, params
 }
 
 func (c *MCPSlackClient) PostMessageContext(ctx context.Context, channelID string, options ...slack.MsgOption) (string, string, error) {
+	if err := c.requireActiveDMRecipient(ctx, channelID); err != nil {
+		return "", "", err
+	}
 	return c.slackClient.PostMessageContext(ctx, channelID, options...)
 }
 
@@ -581,6 +589,14 @@ func (c *MCPSlackClient) DeleteMessageContext(ctx context.Context, channel, msgT
 }
 
 func (c *MCPSlackClient) OpenConversationContext(ctx context.Context, params *slack.OpenConversationParameters) (*slack.Channel, bool, bool, error) {
+	if params == nil || len(params.Users) == 0 {
+		return nil, false, false, errors.New("cannot open a DM without verified recipients")
+	}
+	for _, userID := range params.Users {
+		if err := c.requireActiveRecipient(ctx, userID); err != nil {
+			return nil, false, false, err
+		}
+	}
 	return c.slackClient.OpenConversationContext(ctx, params)
 }
 
@@ -613,6 +629,9 @@ func (c *MCPSlackClient) GetFileContext(ctx context.Context, downloadURL string,
 }
 
 func (c *MCPSlackClient) UploadFileContext(ctx context.Context, params slack.UploadFileParameters) (*slack.FileSummary, error) {
+	if err := c.requireActiveDMRecipient(ctx, params.Channel); err != nil {
+		return nil, err
+	}
 	return c.slackClient.UploadFileContext(ctx, params)
 }
 
@@ -1460,12 +1479,12 @@ var slackUserIDPattern = regexp.MustCompile(`^[UW][A-Z0-9]{2,}$`)
 // For browser tokens (xoxc/xoxd), it uses the edge API's UsersSearch method.
 func (ap *ApiProvider) SearchUsers(ctx context.Context, query string, limit int) ([]slack.User, error) {
 	if slackUserIDPattern.MatchString(query) {
-		users, err := ap.client.GetUsersInfo(query)
+		user, err := ap.client.GetUserInfoContext(ctx, query)
 		if err != nil {
 			return nil, err
 		}
-		if users != nil {
-			return *users, nil
+		if user != nil && user.ID == query {
+			return []slack.User{*user}, nil
 		}
 		return nil, nil
 	}

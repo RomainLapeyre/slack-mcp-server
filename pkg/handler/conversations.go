@@ -78,6 +78,7 @@ type UserSearchResult struct {
 	DisplayName string `csv:"DisplayName"`
 	Email       string `csv:"Email"`
 	Title       string `csv:"Title"`
+	Deleted     bool   `csv:"Deleted"`
 	DMChannelID string `csv:"DMChannelID"`
 }
 
@@ -657,7 +658,9 @@ func (ch *ConversationsHandler) UsersSearchHandler(ctx context.Context, request 
 
 	results := make([]UserSearchResult, 0, len(users))
 	for _, user := range users {
-		if user.Deleted {
+		// Preserve deactivation status on a live, exact-ID lookup. Returning
+		// "not found" encouraged callers to reuse IDs from historical DMs.
+		if user.Deleted && user.ID != params.query {
 			continue
 		}
 
@@ -676,6 +679,7 @@ func (ch *ConversationsHandler) UsersSearchHandler(ctx context.Context, request 
 			DisplayName: user.Profile.DisplayName,
 			Email:       user.Profile.Email,
 			Title:       user.Profile.Title,
+			Deleted:     user.Deleted,
 			DMChannelID: dmChannelID,
 		})
 	}
