@@ -290,7 +290,10 @@ func (ch *ConversationsHandler) ConversationsAddMessageHandler(ctx context.Conte
 		zap.String("thread_ts", params.threadTs),
 		zap.String("content_type", params.contentType),
 	)
-	respChannel, respTimestamp, err := ch.apiProvider.Slack().PostMessageContext(ctx, params.channel, options...)
+	respChannel, respTimestamp, joined, err := postMessageJoiningIfNeeded(ctx, ch.apiProvider.Slack(), IsAddMessageAutoJoinEnabled(), params.channel, options...)
+	if joined {
+		ch.logger.Info("Joined channel before posting", zap.String("channel", params.channel))
+	}
 	if err != nil {
 		ch.logger.Error("Slack PostMessageContext failed", zap.Error(err))
 		return nil, err
@@ -305,10 +308,67 @@ func (ch *ConversationsHandler) ConversationsAddMessageHandler(ctx context.Conte
 		}
 	}
 
-	if params.threadTs != "" {
-		return mcp.NewToolResultText(fmt.Sprintf("Successfully posted message to channel %s in thread %s (ts=%s)", respChannel, params.threadTs, respTimestamp)), nil
+	joinedNote := ""
+	if joined {
+		joinedNote = " after joining the channel"
 	}
-	return mcp.NewToolResultText(fmt.Sprintf("Successfully posted message to channel %s (ts=%s)", respChannel, respTimestamp)), nil
+	if params.threadTs != "" {
+		return mcp.NewToolResultText(fmt.Sprintf("Successfully posted message to channel %s in thread %s (ts=%s)%s", respChannel, params.threadTs, respTimestamp, joinedNote)), nil
+	}
+	return mcp.NewToolResultText(fmt.Sprintf("Successfully posted message to channel %s (ts=%s)%s", respChannel, respTimestamp, joinedNote)), nil
+}
+
+// messagePoster is the part of the Slack API needed to post a message and,
+// when allowed, to join the channel first.
+type messagePoster interface {
+	PostMessageContext(ctx context.Context, channel string, options ...slack.MsgOption) (string, string, error)
+	JoinConversationContext(ctx context.Context, channelID string) (*slack.Channel, string, []string, error)
+}
+
+// IsAddMessageAutoJoinEnabled reports whether conversations_add_message may join
+// a channel the user is not a member of before posting. It is off unless
+// SLACK_MCP_ADD_MESSAGE_AUTO_JOIN is set to 1, true or yes.
+func IsAddMessageAutoJoinEnabled() bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("SLACK_MCP_ADD_MESSAGE_AUTO_JOIN"))) {
+	case "1", "true", "yes":
+		return true
+	}
+	return false
+}
+
+// isNotInChannelError reports whether Slack rejected a call because the user is
+// not a member of the channel.
+func isNotInChannelError(err error) bool {
+	if err == nil {
+		return false
+	}
+	var slackErr slack.SlackErrorResponse
+	if errors.As(err, &slackErr) {
+		return slackErr.Err == "not_in_channel"
+	}
+	return strings.Contains(err.Error(), "not_in_channel")
+}
+
+// postMessageJoiningIfNeeded posts a message. When autoJoin is true and Slack
+// rejects the post because the user is not a member of the channel, it joins the
+// channel and posts once more. Slack only lets a user join public channels, so a
+// private channel still fails, with the join error. joined reports whether the
+// channel was joined, including when the second post fails.
+func postMessageJoiningIfNeeded(ctx context.Context, api messagePoster, autoJoin bool, channel string, options ...slack.MsgOption) (respChannel, respTimestamp string, joined bool, err error) {
+	respChannel, respTimestamp, err = api.PostMessageContext(ctx, channel, options...)
+	if err == nil || !autoJoin || !isNotInChannelError(err) {
+		return respChannel, respTimestamp, false, err
+	}
+
+	if _, _, _, joinErr := api.JoinConversationContext(ctx, channel); joinErr != nil {
+		return "", "", false, fmt.Errorf("not a member of channel %s and could not join it: %w", channel, joinErr)
+	}
+
+	respChannel, respTimestamp, err = api.PostMessageContext(ctx, channel, options...)
+	if err != nil {
+		return "", "", true, fmt.Errorf("joined channel %s but the message was not posted: %w", channel, err)
+	}
+	return respChannel, respTimestamp, true, nil
 }
 
 // ConversationsDeleteMessageHandler deletes a message and returns a confirmation
