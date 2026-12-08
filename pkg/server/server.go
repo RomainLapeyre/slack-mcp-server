@@ -246,8 +246,12 @@ func NewMCPServer(provider *provider.ApiProvider, logger *zap.Logger, enabledToo
 	}
 
 	if shouldAddTool(ToolConversationsAddMessage, enabledTools, "SLACK_MCP_ADD_MESSAGE_TOOL") {
+		addMessageDescription := "Add a message to a public channel, private channel, or direct message (DM, or IM) conversation by channel_id and thread_ts. Before sending a DM, checks the recipient's live profile and refuses deactivated users or unverifiable recipients, including existing DM IDs."
+		if handler.IsAddMessageAutoJoinEnabled() {
+			addMessageDescription += " If the user is not a member of a public channel, the server joins that channel first, then posts."
+		}
 		s.AddTool(mcp.NewTool(ToolConversationsAddMessage,
-			mcp.WithDescription("Add a message to a public channel, private channel, or direct message (DM, or IM) conversation by channel_id and thread_ts. Before sending a DM, checks the recipient's live profile and refuses deactivated users or unverifiable recipients, including existing DM IDs."),
+			mcp.WithDescription(addMessageDescription),
 			mcp.WithTitleAnnotation("Send Message"),
 			mcp.WithDestructiveHintAnnotation(true),
 			mcp.WithString("channel_id",
